@@ -22,6 +22,15 @@ func DiagnoseGPULog(output string) (code, detail string) {
 			continue
 		}
 		low := strings.ToLower(line)
+		// Skipping one adapter is normal when another can satisfy the runtime.
+		if strings.Contains(low, "not a candidate for the rt platform's device:") {
+			continue
+		}
+		if strings.Contains(low, "mtlcreatesystemdefaultdevice: metal2vulkan-runtime refused it (") &&
+			strings.Contains(low, "below the runtime's floor") &&
+			strings.Contains(low, "; refused (rt-refused-no-device)") {
+			return "gpu_vulkan_floor", line
+		}
 		if strings.Contains(line, "VK_ERROR_INCOMPATIBLE_DRIVER") || strings.Contains(low, "no vulkan gpu found") || strings.Contains(low, "meets the floor") || strings.Contains(low, "below the floor") || strings.Contains(low, "no physical device") {
 			return "gpu_vulkan_floor", line
 		}

@@ -28,16 +28,18 @@ type Client struct {
 	Env    []string
 	Locale i18n.Locale
 
-	imagesDir   string
-	registryDir string
-	probeGPUs   func() []host.GPUInfo
-	statFile    func(string) (os.FileInfo, error)
+	imagesDir           string
+	registryDir         string
+	shaderInt64Fallback bool
+	probeGPUs           func() []host.GPUInfo
+	statFile            func(string) (os.FileInfo, error)
 }
 
 func NewClient(cfg *config.Config, installed rt.Installed) *Client {
 	c := &Client{
-		Binary: installed.ReimsCtlPath(),
-		Env:    rt.BuildChildEnv(cfg, installed),
+		Binary:              installed.ReimsCtlPath(),
+		Env:                 rt.BuildChildEnv(cfg, installed),
+		shaderInt64Fallback: installed.Manifest.HasCapability(rt.CapabilityVulkanShaderInt64Fallback),
 	}
 	if cfg != nil {
 		c.Locale = cfg.Locale

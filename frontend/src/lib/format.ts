@@ -126,6 +126,10 @@ export function gpuCompatHint(locale: Locale, g?: GPUInfo): string {
       return t(locale, 'gpuErrVulkanTooOld', { ver: g.compat_detail || g.vulkan_version || '?' })
     case 'vulkan_missing_extensions':
       return t(locale, 'gpuErrMissingExt', { ext: g.compat_detail || '' })
+    case 'vulkan_missing_shader_int64':
+      return t(locale, 'gpuErrMissingShaderInt64')
+    case 'vulkan_shader_int64_fallback':
+      return t(locale, 'gpuWarnShaderInt64Fallback')
     case 'vulkan_cpu':
       return t(locale, 'gpuErrVulkanCpu')
     default:

@@ -86,6 +86,9 @@ func TestStartWithCompatStaleGPUICD(t *testing.T) {
 	const oldPath = "C:/Windows/System32/DriverStore/FileRepository/iigd_dch.inf_amd64_010a7b33a54cb65d/ICD manifests/igvk64.json"
 	const customPath = "C:/custom/igvk64.JSON"
 	intel := host.GPUInfo{Kind: host.GPUIntegrated, VulkanICD: newPath, VulkanVersion: "1.4.0", Compat: host.GPUCompatSupported}
+	missingInt64 := intel
+	missingInt64.Compat = host.GPUCompatUnsupported
+	missingInt64.CompatCode = host.GPUCompatCodeMissingShaderInt64
 	show := "show\t" + name
 	start := "start\t" + name
 	set := "set\t" + name + "\t--gpu\t" + newPath
@@ -98,20 +101,21 @@ func TestStartWithCompatStaleGPUICD(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name      string
-		gpu       string
-		graphics  string
-		state     string
-		statErr   error
-		gpus      []host.GPUInfo
-		fail      string
-		twice     bool
-		useStderr bool
-		wantCalls []string
-		wantStats []string
-		wantProbe int
-		wantNote  string
-		wantStale bool
+		name                string
+		gpu                 string
+		graphics            string
+		state               string
+		statErr             error
+		gpus                []host.GPUInfo
+		fail                string
+		shaderInt64Fallback bool
+		twice               bool
+		useStderr           bool
+		wantCalls           []string
+		wantStats           []string
+		wantProbe           int
+		wantNote            string
+		wantStale           bool
 	}{
 		{name: "existing file", gpu: oldPath, wantCalls: []string{show, start}, wantStats: []string{oldPath}},
 		{name: "auto", gpu: "automatic: the only GPU", wantCalls: []string{show, start}},
@@ -122,6 +126,8 @@ func TestStartWithCompatStaleGPUICD(t *testing.T) {
 		{name: "stat permission denied", gpu: oldPath, statErr: os.ErrPermission, wantCalls: []string{show, start}, wantStats: []string{oldPath}},
 		{name: "rebind once across two starts", gpu: oldPath, statErr: os.ErrNotExist, gpus: []host.GPUInfo{intel}, twice: true, wantCalls: []string{show, set, start, show, start}, wantStats: []string{oldPath, newPath}, wantProbe: 1, wantNote: rebound},
 		{name: "rebind note falls back to stderr", gpu: oldPath, statErr: os.ErrNotExist, gpus: []host.GPUInfo{intel}, useStderr: true, wantCalls: []string{show, set, start}, wantStats: []string{oldPath}, wantProbe: 1, wantNote: rebound},
+		{name: "old runtime refuses rebind without shaderInt64", gpu: oldPath, statErr: os.ErrNotExist, gpus: []host.GPUInfo{missingInt64}, wantCalls: []string{show}, wantStats: []string{oldPath}, wantProbe: 1, wantNote: stale, wantStale: true},
+		{name: "compatible runtime rebinds without shaderInt64", gpu: oldPath, statErr: os.ErrNotExist, gpus: []host.GPUInfo{missingInt64}, shaderInt64Fallback: true, wantCalls: []string{show, set, start}, wantStats: []string{oldPath}, wantProbe: 1, wantNote: rebound},
 		{name: "ambiguous", gpu: oldPath, statErr: os.ErrNotExist, gpus: []host.GPUInfo{intel, intel}, wantCalls: []string{show}, wantStats: []string{oldPath}, wantProbe: 1, wantNote: stale, wantStale: true},
 		{name: "no match", gpu: oldPath, statErr: os.ErrNotExist, wantCalls: []string{show}, wantStats: []string{oldPath}, wantProbe: 1, wantNote: stale, wantStale: true},
 		{name: "missing custom JSON", gpu: customPath, statErr: os.ErrNotExist, gpus: []host.GPUInfo{intel}, useStderr: true, wantCalls: []string{show}, wantStats: []string{customPath}, wantProbe: 1, wantNote: staleCustom, wantStale: true},
@@ -147,7 +153,8 @@ func TestStartWithCompatStaleGPUICD(t *testing.T) {
 					"REIMS_TEST_CTL_STATE="+cmp.Or(tc.state, "stopped"),
 					"REIMS_TEST_CTL_FAIL="+tc.fail,
 				),
-				Locale: locale,
+				Locale:              locale,
+				shaderInt64Fallback: tc.shaderInt64Fallback,
 				statFile: func(path string) (os.FileInfo, error) {
 					statPaths = append(statPaths, path)
 					if path == newPath {

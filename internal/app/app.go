@@ -751,9 +751,9 @@ func (a *App) GetState() AppState {
 	rootStatus := a.root
 	a.mu.Unlock()
 
-	rep := host.Inspect(cfgCopy.DataRoot)
 	runtimes, _ := rt.List(&cfgCopy)
 	active, _ := rt.ResolveActive(&cfgCopy)
+	rep := rt.HostReportForRuntime(host.Inspect(cfgCopy.DataRoot), active)
 	// The poller's list (≤ polledMaxAge old, and invalidated by wakePoll after
 	// start/stop/delete) instead of another `reims-ctl list` per refresh.
 	var vms []driver.VMListItem

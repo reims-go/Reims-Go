@@ -142,8 +142,8 @@ func (a *App) ExportDiagnosticsWithDriver(driverID, name string) (string, error)
 	cfgCopy := *a.cfg
 	appLogs := append([]string(nil), a.recentLogs...)
 	a.mu.Unlock()
-	rep := host.Inspect(cfgCopy.DataRoot)
 	active, _ := rt.ResolveActive(&cfgCopy)
+	rep := rt.HostReportForRuntime(host.Inspect(cfgCopy.DataRoot), active)
 	bundle := diagnosticsBundle{}
 	label := "host"
 	pluginKey := ""

@@ -1,0 +1,7 @@
+{
+  "group": "fixes",
+  "order": 0,
+  "authors": ["yxc0915"],
+  "zh": "根据当前运行时判断缺少 Vulkan `shaderInt64` 的显卡是否可用。兼容模式可用时允许选择该显卡，并优先推荐原生支持的显卡。",
+  "en": "Check GPUs without Vulkan `shaderInt64` against the active runtime. Allow them when the runtime supports Vulkan compatibility mode, and prefer GPUs with native support."
+}

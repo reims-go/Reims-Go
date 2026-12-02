@@ -3,7 +3,13 @@ package host
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+)
+
+const (
+	GPUCompatCodeMissingShaderInt64  = "vulkan_missing_shader_int64"
+	GPUCompatCodeShaderInt64Fallback = "vulkan_shader_int64_fallback"
 )
 
 // RequiredVulkanExtensions mirrors the mandatory device extensions enforced by
@@ -18,12 +24,13 @@ var RequiredVulkanExtensions = []string{
 // VulkanDeviceProbe holds raw Vulkan physical-device properties queried via
 // vulkan-1.dll on Windows.
 type VulkanDeviceProbe struct {
-	Name       string
-	VendorID   uint32
-	DeviceID   uint32
-	DeviceType uint32 // VkPhysicalDeviceType: 1=integrated, 2=discrete, 3=virtual, 4=cpu
-	APIVersion uint32
-	Extensions map[string]bool
+	Name        string
+	VendorID    uint32
+	DeviceID    uint32
+	DeviceType  uint32 // VkPhysicalDeviceType: 1=integrated, 2=discrete, 3=virtual, 4=cpu
+	APIVersion  uint32
+	Extensions  map[string]bool
+	ShaderInt64 *bool // nil when the core features were not queried
 }
 
 var (
@@ -175,6 +182,12 @@ func EvaluateGPUCompat(g GPUInfo, probe *VulkanDeviceProbe) GPUInfo {
 				return g
 			}
 		}
+		if probe.ShaderInt64 != nil && !*probe.ShaderInt64 {
+			g.Compat = GPUCompatUnsupported
+			g.CompatCode = GPUCompatCodeMissingShaderInt64
+			g.CompatDetail = "shaderInt64"
+			return g
+		}
 	}
 
 	if isAMDLegacyVegaOrPolaris(g.VendorID, g.DeviceID, g.Name) {
@@ -198,6 +211,19 @@ func EvaluateGPUCompat(g GPUInfo, probe *VulkanDeviceProbe) GPUInfo {
 	g.Compat = GPUCompatUnknown
 	g.CompatCode = "vulkan_unprobed"
 	return g
+}
+
+// AllowVulkanShaderInt64Fallback regrades adapters for a runtime that can
+// emulate shaderInt64, leaving the cached host probe and other checks intact.
+func AllowVulkanShaderInt64Fallback(gpus []GPUInfo) []GPUInfo {
+	adapted := slices.Clone(gpus)
+	for i := range adapted {
+		if adapted[i].CompatCode == GPUCompatCodeMissingShaderInt64 {
+			adapted[i].Compat = GPUCompatWarn
+			adapted[i].CompatCode = GPUCompatCodeShaderInt64Fallback
+		}
+	}
+	return adapted
 }
 
 // MergeRegistryAndVulkanGPUs reconciles Windows display-class registry entries

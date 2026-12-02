@@ -187,7 +187,11 @@ func (c *Client) reconcileStaleGPUICD(ctx context.Context, name string, stderr i
 	if onNote == nil && stderr != nil {
 		onNote = func(msg string) { fmt.Fprintln(stderr, msg) }
 	}
-	newPath, _ := ResolveStaleDriverStoreICD(oldPath, probe())
+	gpus := probe()
+	if c.shaderInt64Fallback {
+		gpus = host.AllowVulkanShaderInt64Fallback(gpus)
+	}
+	newPath, _ := ResolveStaleDriverStoreICD(oldPath, gpus)
 	if newPath == "" {
 		msg := i18n.M(c.Locale, "err.gpu_icd_stale", i18n.Vars{"path": oldPath})
 		if onNote != nil {

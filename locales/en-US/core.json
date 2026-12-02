@@ -151,6 +151,8 @@
   "gpuWarnAmdRdna2": "This AMD GPU hits known Windows device-loss issues upstream ({ref}); update drivers or use VMware SVGA if it freezes",
   "gpuErrVulkanTooOld": "Vulkan {ver} is below the required 1.3 floor; update GPU drivers or use VMware SVGA",
   "gpuErrMissingExt": "Missing required Vulkan extensions ({ext}); update GPU drivers or use VMware SVGA",
+  "gpuErrMissingShaderInt64": "The active runtime requires shaderInt64, which this GPU driver lacks. Switch runtimes or use VMware SVGA",
+  "gpuWarnShaderInt64Fallback": "This GPU uses the active runtime's Vulkan compatibility mode",
   "gpuErrVulkanCpu": "Software Vulkan implementation cannot accelerate vGPU; use VMware SVGA",
   "resolution": "Resolution",
   "displays": "Displays",

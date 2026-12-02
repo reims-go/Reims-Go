@@ -167,6 +167,42 @@ func TestGPUCompatibilityGradingAndRecommendation(t *testing.T) {
 	}
 }
 
+func TestGPUCompatibilityRequiresShaderInt64(t *testing.T) {
+	extensions := make(map[string]bool, len(RequiredVulkanExtensions))
+	for _, extension := range RequiredVulkanExtensions {
+		extensions[extension] = true
+	}
+	gpu := GPUInfo{Name: "Intel(R) UHD Graphics", Kind: GPUIntegrated}
+	probe := VulkanDeviceProbe{
+		VendorID:    0x8086,
+		DeviceID:    0x8a56,
+		DeviceType:  1,
+		APIVersion:  (1 << 22) | (3 << 12) | 215,
+		Extensions:  extensions,
+		ShaderInt64: new(false),
+	}
+	rejected := EvaluateGPUCompat(gpu, &probe)
+	if rejected.Compat != GPUCompatUnsupported || rejected.CompatCode != GPUCompatCodeMissingShaderInt64 || rejected.CompatDetail != "shaderInt64" {
+		t.Fatalf("missing shaderInt64 should reject a Vulkan 1.3 GPU: %+v", rejected)
+	}
+	if got := PickRecommendedGPU([]GPUInfo{rejected}); got != nil {
+		t.Fatalf("GPU missing shaderInt64 should not be recommended: %+v", got)
+	}
+
+	*probe.ShaderInt64 = true
+	if got := EvaluateGPUCompat(gpu, &probe); got.Compat != GPUCompatSupported {
+		t.Fatalf("GPU reporting shaderInt64 should pass: %+v", got)
+	}
+
+	*probe.ShaderInt64 = false
+	delete(probe.Extensions, "VK_EXT_robustness2")
+	missingExtension := EvaluateGPUCompat(gpu, &probe)
+	got := AllowVulkanShaderInt64Fallback([]GPUInfo{missingExtension})[0]
+	if got.Compat != GPUCompatUnsupported || got.CompatCode != "vulkan_missing_extensions" {
+		t.Fatalf("shaderInt64 emulation must not bypass other Vulkan requirements: %+v", got)
+	}
+}
+
 func TestAffinityMaskHelpers(t *testing.T) {
 	if got := AllCPUsMask(8); got != 0xFF {
 		t.Fatalf("AllCPUsMask(8) = 0x%X, want 0xFF", got)

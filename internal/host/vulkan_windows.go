@@ -11,13 +11,13 @@ import (
 )
 
 const (
-	vkSuccess                  = 0
-	vkIncomplete               = 5
-	vkErrorIncompatibleDriver  = -9
-	vkStructureTypeAppInfo     = 0
-	vkStructureTypeInstCreate  = 1
-	vkAPIVersion10             = (1 << 22)
-	vkAPIVersion13             = (1 << 22) | (3 << 12)
+	vkSuccess                 = 0
+	vkIncomplete              = 5
+	vkErrorIncompatibleDriver = -9
+	vkStructureTypeAppInfo    = 0
+	vkStructureTypeInstCreate = 1
+	vkAPIVersion10            = (1 << 22)
+	vkAPIVersion13            = (1 << 22) | (3 << 12)
 )
 
 // vkApplicationInfo matches VkApplicationInfo on x86-64 Windows (48 bytes).
@@ -49,9 +49,16 @@ type vkExtensionProperties struct {
 	SpecVersion   uint32
 }
 
+// VkPhysicalDeviceFeatures contains 55 VkBool32 fields. shaderInt64 is field 41.
+type vkPhysicalDeviceFeatures struct {
+	_           [40]uint32
+	shaderInt64 uint32
+	_           [14]uint32
+}
+
 // probeVulkanDevices loads vulkan-1.dll and enumerates all visible Vulkan
 // physical devices along with their API version, PCI IDs, device type, and
-// advertised device extensions. An empty list with no error means enumeration succeeded.
+// advertised core features and device extensions. An empty list with no error means enumeration succeeded.
 func probeVulkanDevices() ([]VulkanDeviceProbe, error) {
 	dll := syscall.NewLazyDLL("vulkan-1.dll")
 	if err := dll.Load(); err != nil {
@@ -61,8 +68,9 @@ func probeVulkanDevices() ([]VulkanDeviceProbe, error) {
 	pDestroyInst := dll.NewProc("vkDestroyInstance")
 	pEnumPhys := dll.NewProc("vkEnumeratePhysicalDevices")
 	pGetProps := dll.NewProc("vkGetPhysicalDeviceProperties")
+	pGetFeatures := dll.NewProc("vkGetPhysicalDeviceFeatures")
 	pEnumExts := dll.NewProc("vkEnumerateDeviceExtensionProperties")
-	for _, proc := range []*syscall.LazyProc{pCreateInst, pDestroyInst, pEnumPhys, pGetProps, pEnumExts} {
+	for _, proc := range []*syscall.LazyProc{pCreateInst, pDestroyInst, pEnumPhys, pGetProps, pGetFeatures, pEnumExts} {
 		if err := proc.Find(); err != nil {
 			return nil, err
 		}
@@ -133,13 +141,18 @@ func probeVulkanDevices() ([]VulkanDeviceProbe, error) {
 		var propsBuf [2048]byte
 		pGetProps.Call(pd, uintptr(unsafe.Pointer(&propsBuf[0])))
 
+		var features vkPhysicalDeviceFeatures
+		pGetFeatures.Call(pd, uintptr(unsafe.Pointer(&features)))
+		shaderInt64 := features.shaderInt64 != 0
+
 		probe := VulkanDeviceProbe{
-			APIVersion: binary.LittleEndian.Uint32(propsBuf[0:4]),
-			VendorID:   binary.LittleEndian.Uint32(propsBuf[8:12]),
-			DeviceID:   binary.LittleEndian.Uint32(propsBuf[12:16]),
-			DeviceType: binary.LittleEndian.Uint32(propsBuf[16:20]),
-			Name:       cstrFromBytes(propsBuf[20:276]),
-			Extensions: probeVulkanDeviceExtensions(pEnumExts, pd),
+			APIVersion:  binary.LittleEndian.Uint32(propsBuf[0:4]),
+			VendorID:    binary.LittleEndian.Uint32(propsBuf[8:12]),
+			DeviceID:    binary.LittleEndian.Uint32(propsBuf[12:16]),
+			DeviceType:  binary.LittleEndian.Uint32(propsBuf[16:20]),
+			Name:        cstrFromBytes(propsBuf[20:276]),
+			Extensions:  probeVulkanDeviceExtensions(pEnumExts, pd),
+			ShaderInt64: &shaderInt64,
 		}
 		out = append(out, probe)
 	}

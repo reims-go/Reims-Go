@@ -154,8 +154,8 @@ func cmdDoctor(cfg *config.Config, loc i18n.Locale, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	rep := host.Inspect(cfg.DataRoot)
 	active, _ := rt.ResolveActive(cfg)
+	rep := rt.HostReportForRuntime(host.Inspect(cfg.DataRoot), active)
 
 	if *asJSON {
 		payload := map[string]any{
@@ -274,6 +274,10 @@ func formatGPUCompatNote(loc i18n.Locale, g host.GPUInfo) string {
 		return i18n.T(loc, "doctor.gpu.err.vulkan_too_old", g.CompatDetail)
 	case "vulkan_missing_extensions":
 		return i18n.T(loc, "doctor.gpu.err.missing_ext", g.CompatDetail)
+	case host.GPUCompatCodeMissingShaderInt64:
+		return i18n.T(loc, "doctor.gpu.err.missing_shader_int64")
+	case host.GPUCompatCodeShaderInt64Fallback:
+		return i18n.T(loc, "doctor.gpu.warn.shader_int64_fallback")
 	case "vulkan_cpu":
 		return i18n.T(loc, "doctor.gpu.err.vulkan_cpu")
 	default:

@@ -173,15 +173,18 @@ func isIntegratedIntelArcName(low string) bool {
 
 // PickRecommendedGPU selects the best Vulkan GPU, preferring verified-supported
 // discrete GPUs over integrated ones, skipping virtual and unsupported GPUs,
-// and falling back to warned GPUs only when no cleaner option exists.
+// and using shaderInt64 emulation only when no other candidate is available.
 func PickRecommendedGPU(gpus []GPUInfo) *GPUInfo {
-	compatRank := func(c GPUCompat) int {
-		switch c {
+	compatRank := func(g GPUInfo) int {
+		switch g.Compat {
 		case GPUCompatSupported, "":
 			return 0
 		case GPUCompatUnknown:
 			return 1
 		case GPUCompatWarn:
+			if g.CompatCode == GPUCompatCodeShaderInt64Fallback {
+				return 3
+			}
 			return 2
 		default: // GPUCompatUnsupported
 			return 99
@@ -207,7 +210,7 @@ func PickRecommendedGPU(gpus []GPUInfo) *GPUInfo {
 		if g.VulkanICD == "" && g.VulkanVersion == "" {
 			continue
 		}
-		score := compatRank(g.Compat)*10 + kindRank(g.Kind)
+		score := compatRank(g)*10 + kindRank(g.Kind)
 		if score < bestScore {
 			bestScore = score
 			bestIdx = i

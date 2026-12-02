@@ -85,6 +85,17 @@ type Installed struct {
 	Spec     KindSpec `json:"-"`
 }
 
+const CapabilityVulkanShaderInt64Fallback = "vulkan-shader-int64-fallback"
+
+// HostReportForRuntime applies GPU support advertised by the selected runtime.
+func HostReportForRuntime(report host.Report, active *Installed) host.Report {
+	if active != nil && active.Manifest.HasCapability(CapabilityVulkanShaderInt64Fallback) {
+		report.GPUs = host.AllowVulkanShaderInt64Fallback(report.GPUs)
+		report.RecommendedGPU = host.PickRecommendedGPU(report.GPUs)
+	}
+	return report
+}
+
 func specForKind(kind string) KindSpec {
 	spec, _ := NewKindRegistry().Get(kind)
 	if spec.Kind == "" {

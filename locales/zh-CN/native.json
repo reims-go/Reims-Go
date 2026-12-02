@@ -163,9 +163,11 @@
       "ext"
     ]
   },
+  "doctor.gpu.err.missing_shader_int64": "当前运行时需要显卡驱动支持 shaderInt64。可切换运行时或改用 VMware SVGA",
+  "doctor.gpu.warn.shader_int64_fallback": "此显卡使用当前运行时的 Vulkan 兼容模式",
   "doctor.gpu.err.vulkan_cpu": "软件渲染 Vulkan 实现不满足 vGPU 硬件加速要求，请改用 VMware SVGA",
   "err.gpu_device_lost": "宿主显卡 Vulkan 设备丢失（ERROR_DEVICE_LOST）。请更新显卡驱动；若为 AMD Vega/Polaris 等受影响显卡，请改用其他独显或在设置中将虚拟显卡切为 VMware SVGA",
-  "err.gpu_vulkan_floor": "宿主显卡不满足 Reims vGPU 的 Vulkan 1.3 硬件要求。请更新显卡驱动，或在设置中将虚拟显卡切为 VMware SVGA（软件渲染）",
+  "err.gpu_vulkan_floor": "Reims vGPU 找不到具备所需 Vulkan 功能的显卡。更新显卡驱动，或在虚拟机设置中切换到 VMware SVGA（软件渲染）",
   "compat.gpu_icd_rebound": {
     "message": "显卡 Vulkan ICD 路径已从 {old} 更新为 {new}",
     "$params": [
