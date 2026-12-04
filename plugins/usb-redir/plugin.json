@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "reimscommunity.usb-redir",
+  "version": "0.1.0-alpha.1",
+  "name": {"zh-CN": "USB 直通（原生）", "en-US": "Native USB Passthrough"},
+  "description": {
+    "zh-CN": "将可用的 Windows USB 设备连接到运行中的 Reims 虚拟机。",
+    "en-US": "Connect available Windows USB devices to a running Reims virtual machine."
+  },
+  "license": "Apache-2.0",
+  "engines": {"reims-go": ">=0.2.12", "pluginApi": "^1.0.0", "uiApi": "^1.0.0 || ^2.0.0", "bridgeApi": "^1.0.0"},
+  "platforms": ["windows-x64"],
+  "entry": {"sidecar": "reims-usb-redir.exe", "panelDir": "panel"},
+  "permissions": ["vm:read", "ui:slot", "fs:plugin_data", "process:spawn"],
+  "contributes": {
+    "panels": [{
+      "id": "usb-redir",
+      "slot": "settings.plugin",
+      "title": {"zh-CN": "USB 直通（原生）", "en-US": "Native USB Passthrough"},
+      "entry": "usb.html",
+      "height": 440
+    }],
+    "commands": [
+      {"id": "status", "title": {"zh-CN": "查看 USB 会话", "en-US": "View USB session"}},
+      {"id": "scan", "title": {"zh-CN": "刷新 USB 设备", "en-US": "Refresh USB devices"}},
+      {"id": "configure", "title": {"zh-CN": "设置 Windows USB 助手目录", "en-US": "Set Windows USB helper folder"}},
+      {"id": "attach", "title": {"zh-CN": "连接 USB 设备", "en-US": "Connect USB device"}},
+      {"id": "release", "title": {"zh-CN": "释放 USB 设备", "en-US": "Release USB device"}}
+    ]
+  }
+}

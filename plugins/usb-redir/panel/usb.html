@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Native USB Passthrough</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--surface-0, Canvas); color: var(--text, CanvasText); font: 13px/1.45 var(--font-sans, system-ui); }
+  main { display: grid; gap: 13px; padding: 14px; }
+  .field { min-width: 0; display: grid; gap: 5px; }
+  .field > span, .device-name { font-weight: 600; }
+  .line { display: grid; align-items: end; grid-template-columns: minmax(0, 1fr) max-content; gap: 8px; }
+  input[type="text"], select, button { min-width: 0; min-height: 34px; padding: 5px 10px; color: inherit; font: inherit; border: 1px solid var(--border, GrayText); border-radius: 7px; background: var(--surface-0, Canvas); }
+  input[type="text"], select { width: 100%; }
+  button { cursor: pointer; }
+  button:disabled, input:disabled, select:disabled { opacity: .57; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent, Highlight); outline-offset: 2px; }
+  .status, .empty { margin: 0; padding: 10px 11px; overflow-wrap: anywhere; }
+  .status { background: var(--surface-1, Canvas); border: 1px solid var(--border, GrayText); border-radius: 8px; }
+  .status:empty, .feedback:empty { display: none; }
+  .status[data-phase="attached"] { border-inline-start: 3px solid var(--accent, Highlight); }
+  .status[data-phase="error"] { border-inline-start: 3px solid var(--danger, #db4b54); }
+  .status-head { display: block; font-weight: 600; }
+  .status-detail, .device-detail, .empty { color: var(--text-2, GrayText); font-size: 12px; }
+  .devices { max-height: 166px; overflow: auto; border: 1px solid var(--border, GrayText); border-radius: 8px; }
+  .device { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 49px; padding: 7px 11px; }
+  .device + .device { border-top: 1px solid var(--border, GrayText); }
+  .device input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent, Highlight); }
+  .device-label > span { display: block; overflow-wrap: anywhere; }
+  .feedback { margin: 0; color: var(--danger, #b6444a); overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <div class="line">
+    <label class="field">
+      <span data-text="folder">Windows USB helper folder</span>
+      <input id="folder" type="text" placeholder="D:\Reims USB Preview\Windows-USB" spellcheck="false">
+    </label>
+    <button id="save" data-text="save">Save</button>
+  </div>
+  <div class="line">
+    <label class="field">
+      <span data-text="vm">Virtual machine</span>
+      <select id="vm"></select>
+    </label>
+    <button id="refresh" data-text="refresh">Refresh</button>
+  </div>
+  <div class="devices" id="devices" aria-label="USB devices"></div>
+  <div id="status" class="status" role="status"></div>
+  <p id="feedback" class="feedback" role="alert"></p>
+</main>
+<script>
+  'use strict';
+  // Panel bridge pattern adapted from mango6i's Apache-2.0 v0.1.0-beta.6.
+  const strings = {
+    en: {
+      folder: 'Windows USB helper folder', save: 'Save', vm: 'Virtual machine', refresh: 'Refresh',
+      devices: 'USB devices', chooseVM: 'Choose a running virtual machine', offline: 'Not running',
+      setFolder: 'Set the folder containing the Windows USB helper.', noDevices: 'No USB devices found.',
+      scanning: 'Scanning Windows USB devices…',
+      notAvailable: 'Unavailable', unnamed: 'USB device', port: 'Port {port}',
+      starting: 'Starting helper', replug: 'Reconnect USB device', attaching: 'Connecting to virtual machine',
+      attached: 'Connected', releasing: 'Releasing device', unplug: 'Unplug USB device',
+      released: 'Released to Windows', error: 'USB session ended with an error',
+      replugHelp: 'Unplug the device, wait two seconds, then plug it into the same port.',
+      unplugHelp: 'Unplug the device and leave it disconnected until Windows restoration finishes.',
+      startHelp: 'Approve the Windows prompt if it appears.',
+      cancel: 'Release requested.', selectToConnect: 'Select a device to connect it to this VM.',
+      timeout: 'Reims-Go did not respond.', failure: 'The USB operation failed.'
+    },
+    zh: {
+      folder: 'Windows USB 助手目录', save: '保存', vm: '虚拟机', refresh: '刷新',
+      devices: 'USB 设备', chooseVM: '选择正在运行的虚拟机', offline: '未运行',
+      setFolder: '设置包含 Windows USB 助手的目录。', noDevices: '未发现 USB 设备。',
+      scanning: '正在扫描 Windows USB 设备…',
+      notAvailable: '不可用', unnamed: 'USB 设备', port: '端口 {port}',
+      starting: '正在启动助手', replug: '重新插入 USB 设备', attaching: '正在连接到虚拟机',
+      attached: '已连接', releasing: '正在释放设备', unplug: '拔出 USB 设备',
+      released: '已交还 Windows', error: 'USB 会话发生错误',
+      replugHelp: '拔出设备，等待两秒后插回同一端口。',
+      unplugHelp: '拔出设备，等待 Windows 驱动恢复完成后再插入。',
+      startHelp: '如出现 Windows 权限提示，确认后继续。',
+      cancel: '已请求释放。', selectToConnect: '勾选设备即可连接到此虚拟机。',
+      timeout: 'Reims-Go 未响应。', failure: 'USB 操作失败。'
+    }
+  };
+  const folder = document.getElementById('folder');
+  const vm = document.getElementById('vm');
+  const save = document.getElementById('save');
+  const refresh = document.getElementById('refresh');
+  const deviceList = document.getElementById('devices');
+  const statusBox = document.getElementById('status');
+  const feedback = document.getElementById('feedback');
+  const pending = new Map();
+  let lang = 'en';
+  let serial = 0;
+  let started = false;
+  let busy = false;
+  let polling = false;
+  let revision = 0;
+  let pathDirty = false;
+  let ready = false;
+  let vms = [];
+  let devices = [];
+  let session = null;
+  let scanError = '';
+  let scanning = false;
+
+  function tr(key, values = {}) {
+    return (strings[lang][key] || strings.en[key] || key)
+      .replace(/\{(\w+)\}/g, (part, name) => values[name] ?? part);
+  }
+
+  function invoke(command, args = {}) {
+    return new Promise((resolve, reject) => {
+      const id = String(++serial);
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(tr('timeout')));
+      }, 26000);
+      pending.set(id, {resolve, reject, timer});
+      parent.postMessage({type: 'reims:rpc', id, method: 'command.invoke', params: {command, args}}, '*');
+    });
+  }
+
+  function chooseVMs() {
+    const selected = session?.active ? session.vm.vm : vm.value;
+    vm.replaceChildren(new Option(tr('chooseVM'), ''));
+    for (const entry of vms) {
+      const option = new Option(entry.state === 'running' ? entry.name : entry.name + ' · ' + tr('offline'), entry.vm);
+      option.disabled = entry.state !== 'running';
+      vm.add(option);
+    }
+    if (session?.active && !vms.some((entry) => entry.vm === selected)) {
+      vm.add(new Option(session.vm.name, session.vm.vm));
+    }
+    if (Array.from(vm.options).some((option) => option.value === selected)) vm.value = selected;
+    if (!vm.value && !session?.active) {
+      const available = vms.filter((entry) => entry.state === 'running');
+      if (available.length === 1) vm.value = available[0].vm;
+    }
+  }
+
+  function syncState(result) {
+    if (!pathDirty) folder.value = result.path || '';
+    ready = result.ready;
+    session = result.session || null;
+    devices = result.devices || [];
+    scanError = result.scan_error || '';
+    scanning = result.scanning;
+  }
+
+  async function scan() {
+    const result = await invoke('scan');
+    syncState(result);
+    vms = result.vms || [];
+    chooseVMs();
+  }
+
+  function deviceRow(device) {
+    const row = document.createElement('label');
+    row.className = 'device';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.dataset.device = device.key;
+    box.checked = !!session?.active && session.device.key === device.key &&
+      session.phase !== 'released' && session.phase !== 'error';
+    box.disabled = busy || (box.checked
+      ? session.cancel_requested || session.phase === 'releasing' || session.phase === 'unplug'
+      : !!session?.active || scanning || !ready || !vm.value || !device.eligible);
+    box.addEventListener('change', () => act(async () => {
+      session = box.checked
+        ? await invoke('attach', {vm: vm.value, key: device.key})
+        : await invoke('release');
+    }));
+    const caption = document.createElement('span');
+    caption.className = 'device-label';
+    const name = document.createElement('span');
+    name.className = 'device-name';
+    name.textContent = device.name || tr('unnamed');
+    const detail = document.createElement('span');
+    detail.className = 'device-detail';
+    detail.textContent = [device.vid && device.pid && device.vid + ':' + device.pid,
+      device.port > 0 && tr('port', {port: device.port}),
+      !device.eligible && (device.reason || tr('notAvailable'))].filter(Boolean).join(' · ');
+    caption.append(name, detail);
+    row.append(box, caption);
+    return row;
+  }
+
+  function renderDevices() {
+    const focus = document.activeElement?.dataset.device;
+    let rows = devices;
+    if (session?.active && !rows.some((device) => device.key === session.device.key)) {
+      rows = [session.device, ...rows];
+    }
+    if (!rows.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = scanError || tr(scanning ? 'scanning' : ready ? 'noDevices' : 'setFolder');
+      deviceList.replaceChildren(empty);
+      return;
+    }
+    deviceList.replaceChildren(...rows.map(deviceRow));
+    for (const box of deviceList.querySelectorAll('input')) {
+      if (box.dataset.device === focus && !box.disabled) box.focus({preventScroll: true});
+    }
+  }
+
+  function renderStatus() {
+    statusBox.replaceChildren();
+    statusBox.dataset.phase = session?.phase || '';
+    if (!session) {
+      if (ready && vm.value && devices.some((device) => device.eligible)) {
+        statusBox.textContent = tr('selectToConnect');
+      }
+      return;
+    }
+    const heading = document.createElement('span');
+    heading.className = 'status-head';
+    heading.textContent = tr(session.phase) + ' · ' + session.vm.name;
+    const detail = document.createElement('span');
+    detail.className = 'status-detail';
+    const message = session.phase === 'replug' ? tr('replugHelp')
+      : session.phase === 'unplug' ? tr('unplugHelp')
+      : session.phase === 'starting' ? tr('startHelp')
+      : session.phase === 'error' ? session.message
+      : session.cancel_requested && session.active ? tr('cancel') : '';
+    detail.textContent = message || '';
+    statusBox.append(heading, detail);
+  }
+
+  function render() {
+    folder.disabled = busy || !!session?.active;
+    save.disabled = busy || !!session?.active || !folder.value.trim();
+    refresh.disabled = busy || scanning;
+    vm.disabled = busy || !!session?.active || vms.length === 0;
+    renderDevices();
+    renderStatus();
+  }
+
+  async function act(task) {
+    if (busy) return;
+    busy = true;
+    revision++;
+    feedback.textContent = '';
+    render();
+    try {
+      await task();
+    } catch (error) {
+      feedback.textContent = error.message || tr('failure');
+      try {
+        syncState(await invoke('status'));
+      } catch (statusError) {
+        feedback.textContent += ' ' + (statusError.message || tr('failure'));
+      }
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== parent || !event.data) return;
+    const message = event.data;
+    if (message.type === 'reims:theme') {
+      lang = /^zh/i.test(message.locale || '') ? 'zh' : 'en';
+      document.documentElement.lang = message.locale || 'en';
+      document.documentElement.dir = message.dir || 'ltr';
+      document.documentElement.style.colorScheme = message.appearance === 'dark' ? 'dark' : 'light';
+      for (const [key, value] of Object.entries(message.tokens || {})) {
+        if (value && key.startsWith('--')) document.documentElement.style.setProperty(key, value);
+      }
+      for (const item of document.querySelectorAll('[data-text]')) item.textContent = tr(item.dataset.text);
+      deviceList.setAttribute('aria-label', tr('devices'));
+      chooseVMs();
+      render();
+      if (!started) {
+        started = true;
+        void act(scan);
+      }
+    }
+    if (message.type === 'reims:rpc-result' && pending.has(message.id)) {
+      const request = pending.get(message.id);
+      pending.delete(message.id);
+      clearTimeout(request.timer);
+      if (message.ok) request.resolve(message.result);
+      else request.reject(new Error(message.error || tr('failure')));
+    }
+  });
+
+  folder.addEventListener('input', () => { pathDirty = true; render(); });
+  save.addEventListener('click', () => {
+    void act(async () => {
+      const result = await invoke('configure', {path: folder.value});
+      pathDirty = false;
+      syncState(result);
+      await scan();
+    });
+  });
+  refresh.addEventListener('click', () => { void act(scan); });
+  vm.addEventListener('change', render);
+  setInterval(async () => {
+    if (!started || busy || polling || (!session?.active && !scanning)) return;
+    polling = true;
+    const before = revision;
+    try {
+      const result = await invoke('status');
+      if (!busy && revision === before) {
+        syncState(result);
+        render();
+      }
+    } catch (error) {
+      if (!busy && revision === before) feedback.textContent = error.message || tr('failure');
+    } finally {
+      polling = false;
+    }
+  }, 1000);
+  render();
+</script>
+</body>
+</html>
